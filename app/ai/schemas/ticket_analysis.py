@@ -65,3 +65,30 @@ class TicketSentiment(BaseModel):
     sentiment: Literal["positive", "neutral", "negative", "frustrated"] = Field(
         description="The customer's expressed sentiment."
     )
+
+
+class TicketIntent(BaseModel):
+    """The main outcome the customer is asking support to provide."""
+
+    intent: Literal[
+        "request_information",
+        "report_problem",
+        "request_refund",
+        "change_account",
+        "check_order",
+        "other",
+    ]
+
+
+class TicketEntityExtraction(BaseModel):
+    """Relevant entities explicitly mentioned in the ticket."""
+
+    entities: list[TicketEntity] = Field(
+        description="Use an empty list when no relevant entity is explicitly mentioned."
+    )
+
+
+class TicketSummary(BaseModel):
+    """Concise summary of the customer's issue."""
+
+    summary: str = Field(description="Summarize only information present in the ticket.")
