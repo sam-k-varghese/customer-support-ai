@@ -5,17 +5,50 @@ from pydantic import BaseModel, Field
 from app.db.models.ticket import TicketCategory, TicketPriority
 
 
+class TicketEntity(BaseModel):
+    """A relevant value explicitly present in the ticket text."""
+
+    name: str = Field(description="Entity kind, for example order_id, product, or date.")
+    value: str = Field(description="The exact or minimally normalized value from the ticket.")
+
+
+class TicketRoutingRecommendation(BaseModel):
+    """Suggested destination for human support staff to review."""
+
+    queue: Literal[
+        "billing",
+        "technical_support",
+        "account_support",
+        "shipping",
+        "refunds",
+        "general_support",
+        "urgent_review",
+    ] = Field(description="The support queue that should review this ticket.")
+    reason: str = Field(description="Briefly explain the recommendation using ticket evidence.")
+
+
 class TicketAnalysis(BaseModel):
-    """Complete structured analysis returned for a support ticket."""
+    """Combined structured analysis returned for a support ticket."""
 
     category: TicketCategory = Field(description="The best matching ticket category.")
     priority: TicketPriority = Field(description="The urgency level of the ticket.")
     sentiment: Literal["positive", "neutral", "negative", "frustrated"] = Field(
         description="The customer's expressed sentiment."
     )
+    intent: Literal[
+        "request_information",
+        "report_problem",
+        "request_refund",
+        "change_account",
+        "check_order",
+        "other",
+    ] = Field(description="The main thing the customer wants support to do.")
+    entities: list[TicketEntity] = Field(
+        description="Important entities explicitly mentioned in the ticket, such as order IDs, product names, or dates. Use an empty list if none are present."
+    )
     summary: str = Field(description="A concise summary based only on the ticket content.")
-    recommended_action: str = Field(
-        description="A concise next step for the support team. Do not claim an action was already taken."
+    routing: TicketRoutingRecommendation = Field(
+        description="Suggested support queue and reason. This is a recommendation, not an action already taken."
     )
 
 
