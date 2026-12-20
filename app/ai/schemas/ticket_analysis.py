@@ -50,6 +50,14 @@ class TicketAnalysis(BaseModel):
     routing: TicketRoutingRecommendation = Field(
         description="Suggested support queue and reason. This is a recommendation, not an action already taken."
     )
+    analysis_status: Literal["complete", "needs_review"] = Field(
+        default="complete",
+        description="Whether AI analysis completed or a human review is required because analysis failed.",
+    )
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Warnings about incomplete analysis. Empty when analysis completed normally.",
+    )
 
 
 class TicketClassification(BaseModel):

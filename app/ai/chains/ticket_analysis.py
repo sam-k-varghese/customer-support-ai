@@ -4,7 +4,14 @@ from langchain_core.prompts import (
     ChatPromptTemplate,
     FewShotChatMessagePromptTemplate,
 )
-from langchain_core.runnables import RunnableLambda, RunnableParallel
+from langchain_core.runnables import (
+    RunnableAssign,
+    RunnableBranch,
+    RunnableConfig,
+    RunnableLambda,
+    RunnableParallel,
+    RunnablePassthrough,
+)
 
 from app.ai.model_factory import get_chat_model
 from app.ai.schemas.ticket_analysis import (
@@ -45,13 +52,32 @@ class TicketAnalysisChains:
             TicketSummary,
         )
 
-        self.analysis_chain = RunnableParallel(
+        self.routing_chain = RunnableBranch(
+            (
+                lambda results: results["classification"].priority
+                == TicketPriority.CRITICAL,
+                RunnableLambda(self._urgent_routing),
+            ),
+            RunnableLambda(self._category_routing),
+        )
+
+        normalized_input = RunnablePassthrough.assign(
+            subject=RunnableLambda(lambda data: data["subject"].strip()),
+            description=RunnableLambda(lambda data: data["description"].strip()),
+        )
+        parallel_analysis = normalized_input | RunnableParallel(
             classification=self.classification_chain,
             sentiment=self.sentiment_chain,
             intent=self.intent_chain,
             entity_extraction=self.entity_chain,
             summary=self.summary_chain,
+        ) | RunnableAssign(
+            mapper=RunnableParallel(routing=self.routing_chain)
         ) | RunnableLambda(self._combine_results)
+        self.analysis_chain = parallel_analysis.with_fallbacks(
+            [RunnableLambda(self._safe_fallback)],
+            exception_key="analysis_error",
+        )
 
     def _classification_chain(self) -> Any:
         examples = [
@@ -116,19 +142,39 @@ class TicketAnalysisChains:
                 ("human", "Subject:\n{subject}\n\nDescription:\n{description}"),
             ]
         )
-        return prompt | self._model.with_structured_output(output_schema)
+        return (prompt | self._model.with_structured_output(output_schema)).with_retry(
+            stop_after_attempt=2,
+            wait_exponential_jitter=False,
+        )
 
     @staticmethod
-    def _recommend_routing(
-        category: TicketCategory,
-        priority: TicketPriority,
-    ) -> TicketRoutingRecommendation:
-        if priority == TicketPriority.CRITICAL:
-            return TicketRoutingRecommendation(
+    def _safe_fallback(input_data: dict[str, Any]) -> TicketAnalysis:
+        """Return an explicit review-needed result without inventing analysis."""
+        return TicketAnalysis(
+            category=TicketCategory.GENERAL,
+            priority=TicketPriority.MEDIUM,
+            sentiment="neutral",
+            intent="other",
+            entities=[],
+            summary="Automated analysis could not be completed. Please review the original ticket.",
+            routing=TicketRoutingRecommendation(
                 queue="urgent_review",
-                reason="Critical priority requires prompt human review.",
-            )
+                reason="Automated analysis failed; human review is required.",
+            ),
+            analysis_status="needs_review",
+            warnings=["Analysis failed after retry; fallback result returned."],
+        )
 
+    @staticmethod
+    def _urgent_routing(results: dict[str, Any]) -> TicketRoutingRecommendation:
+        return TicketRoutingRecommendation(
+            queue="urgent_review",
+            reason="Critical priority requires prompt human review.",
+        )
+
+    @staticmethod
+    def _category_routing(results: dict[str, Any]) -> TicketRoutingRecommendation:
+        classification: TicketClassification = results["classification"]
         queue_by_category = {
             TicketCategory.BILLING: "billing",
             TicketCategory.TECHNICAL: "technical_support",
@@ -138,8 +184,8 @@ class TicketAnalysisChains:
             TicketCategory.GENERAL: "general_support",
         }
         return TicketRoutingRecommendation(
-            queue=queue_by_category[category],
-            reason=f"The ticket category is {category.value}.",
+            queue=queue_by_category[classification.category],
+            reason=f"The ticket category is {classification.category.value}.",
         )
 
     @classmethod
@@ -157,15 +203,25 @@ class TicketAnalysisChains:
             intent=intent.intent,
             entities=entity_extraction.entities,
             summary=summary.summary,
-            routing=cls._recommend_routing(
-                classification.category,
-                classification.priority,
-            ),
+            routing=results["routing"],
         )
 
-    def analyze(self, subject: str, description: str) -> TicketAnalysis:
+    def analyze(
+        self,
+        subject: str,
+        description: str,
+        config: RunnableConfig | None = None,
+    ) -> TicketAnalysis:
         """Run independent analysis tasks in parallel and combine their results."""
-        return self.analysis_chain.invoke({"subject": subject, "description": description})
+        run_config: RunnableConfig = config or {
+            "run_name": "ticket_analysis",
+            "tags": ["support", "ticket_analysis"],
+            "metadata": {"component": "ticket_analysis"},
+        }
+        return self.analysis_chain.invoke(
+            {"subject": subject, "description": description},
+            config=run_config,
+        )
 
     def classify(self, subject: str, description: str) -> TicketClassification:
         return self.classification_chain.invoke({"subject": subject, "description": description})
