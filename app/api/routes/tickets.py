@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.services.ticket_service import TicketService
-from app.schemas.ticket import TicketCreate, TicketResponse
+from app.schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
 
 
 router = APIRouter(
@@ -49,3 +49,28 @@ def get_ticket(
         )
 
     return ticket
+
+
+@router.patch("/{ticket_id}", response_model=TicketResponse)
+def update_ticket(
+    ticket_id: str,
+    changes: TicketUpdate,
+    db: Session = Depends(get_db),
+):
+    service = TicketService(db)
+    ticket = service.get_ticket(ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return service.update_ticket(ticket, changes)
+
+
+@router.delete("/{ticket_id}", status_code=204)
+def delete_ticket(
+    ticket_id: str,
+    db: Session = Depends(get_db),
+) -> None:
+    service = TicketService(db)
+    ticket = service.get_ticket(ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    service.delete_ticket(ticket)
