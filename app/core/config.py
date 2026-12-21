@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     google_api_key: str
     llm_model: str = "gemini-3.6-flash"
     llm_temperature: float = 0.0
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_collection: str = "support_knowledge"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -26,6 +26,8 @@ dependencies = [
     "langchain-text-splitters>=1.0.0",
     "langchain-qdrant>=1.0.0",
     "tiktoken>=0.8.0",
+    "pypdf>=5.0.0",
+    "fastembed>=0.7.0",
 ]
 
 [tool.uv]
