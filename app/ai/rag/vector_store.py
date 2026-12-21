@@ -48,10 +48,61 @@ class KnowledgeVectorStore:
             return []
         return self._get_vector_store().add_documents(documents)
 
-    def as_retriever(self, *, search_kwargs: dict | None = None) -> VectorStoreRetriever:
-        """Return a LangChain retriever over the knowledge collection."""
+    def similarity_search(
+        self,
+        query: str,
+        *,
+        k: int = 4,
+        metadata_filter: dict[str, str] | None = None,
+    ) -> list[Document]:
+        """Return the nearest chunks, optionally filtered by metadata values."""
+        if k < 1:
+            raise ValueError("k must be greater than zero.")
         return self._get_vector_store().as_retriever(
-            search_kwargs=search_kwargs or {"k": 4}
+            search_type="similarity",
+            search_kwargs={
+                "k": k,
+                "filter": self._metadata_filter(metadata_filter),
+            },
+        ).invoke(query)
+
+    def as_retriever(
+        self,
+        *,
+        search_type: str = "similarity",
+        search_kwargs: dict | None = None,
+        metadata_filter: dict[str, str] | None = None,
+    ) -> VectorStoreRetriever:
+        """Build a similarity or MMR retriever with optional metadata filtering."""
+        if search_type not in {"similarity", "mmr"}:
+            raise ValueError("search_type must be 'similarity' or 'mmr'.")
+
+        options = dict(search_kwargs or {})
+        options.setdefault("k", 4)
+        if search_type == "mmr":
+            options.setdefault("fetch_k", 20)
+        if metadata_filter:
+            options["filter"] = self._metadata_filter(metadata_filter)
+
+        return self._get_vector_store().as_retriever(
+            search_type=search_type,
+            search_kwargs=options,
+        )
+
+    @staticmethod
+    def _metadata_filter(
+        metadata_filter: dict[str, str] | None,
+    ) -> models.Filter | None:
+        if not metadata_filter:
+            return None
+        return models.Filter(
+            must=[
+                models.FieldCondition(
+                    key=f"metadata.{key}",
+                    match=models.MatchValue(value=value),
+                )
+                for key, value in metadata_filter.items()
+            ]
         )
 
     def close(self) -> None:

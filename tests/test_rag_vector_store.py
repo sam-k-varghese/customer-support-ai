@@ -35,6 +35,18 @@ def test_chunks_are_added_to_qdrant_and_retrievable() -> None:
     assert retrieved
     assert retrieved[0].metadata["source"] == "refunds.md"
     assert "Refund requests" in retrieved[0].page_content
+    filtered = store.similarity_search(
+        "refund requests",
+        k=2,
+        metadata_filter={"source": "refunds.md"},
+    )
+    diverse = store.as_retriever(
+        search_type="mmr",
+        search_kwargs={"k": 1, "fetch_k": 2},
+    ).invoke("customer account and refund")
+    assert filtered
+    assert all(document.metadata["source"] == "refunds.md" for document in filtered)
+    assert diverse
     store.close()
 
 
