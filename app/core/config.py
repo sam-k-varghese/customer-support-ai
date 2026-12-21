@@ -1,4 +1,6 @@
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +16,7 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "support_knowledge"
+    knowledge_base_dir: Path = Path("knowledge_base")
 
     model_config = SettingsConfigDict(
         env_file=".env",

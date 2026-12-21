@@ -79,3 +79,31 @@ def test_ingestion_service_loads_chunks_and_indexes_them(tmp_path) -> None:
     assert len(result.point_ids) == result.chunks_created
     assert retrieved[0].metadata["source"] == "refunds.md"
     store.close()
+
+
+def test_qdrant_local_disk_mode_persists_indexed_chunks(tmp_path) -> None:
+    qdrant_path = tmp_path / "qdrant_data"
+    document = Document(
+        page_content="Warranty coverage lasts for two years.",
+        metadata={"source": "warranty.txt", "file_type": "txt"},
+    )
+    first_client = QdrantClient(path=str(qdrant_path))
+    first_store = KnowledgeVectorStore(
+        collection_name="persistent_test",
+        embeddings=FastEmbedBGEEmbeddings(),
+        client=first_client,
+    )
+    first_store.add_documents([document])
+    first_store.close()
+
+    reopened_store = KnowledgeVectorStore(
+        collection_name="persistent_test",
+        embeddings=FastEmbedBGEEmbeddings(),
+        client=QdrantClient(path=str(qdrant_path)),
+    )
+    retrieved = reopened_store.similarity_search("warranty duration", k=1)
+
+    assert retrieved
+    assert retrieved[0].metadata["source"] == "warranty.txt"
+    assert "two years" in retrieved[0].page_content
+    reopened_store.close()
