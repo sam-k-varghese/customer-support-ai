@@ -9,6 +9,9 @@ alembic
 python-dotenv
 langchain
 langchain-google-genai
+langchain-community
+langchain-text-splitters
+langchain-qdrant
 pytest
 pytest-asyncio
 httpx
